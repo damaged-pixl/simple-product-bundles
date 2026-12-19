@@ -1,0 +1,162 @@
+/* Product Bundles - wp-admin product editor styles.
+   Loaded by spb_admin_assets() on product edit screens only. */
+
+.spb-steps {
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	border-radius: 6px;
+	padding: 10px 14px;
+	margin: 0 0 14px;
+}
+.spb-steps ol {
+	margin: 6px 0 0 18px;
+	padding: 0;
+}
+.spb-steps li {
+	margin: 3px 0;
+}
+
+.spb-health {
+	border: 1px solid #dcdcde;
+	border-radius: 6px;
+	padding: 12px 14px;
+	margin: 0 0 16px;
+	background: #fff;
+}
+.spb-health-ok {
+	border-left: 6px solid #00a32a;
+}
+.spb-health-bad {
+	border-left: 6px solid #d63638;
+}
+.spb-health-title {
+	font-size: 15px;
+	font-weight: 700;
+	margin: 0 0 8px;
+}
+.spb-health-ok .spb-health-title {
+	color: #00752c;
+}
+.spb-health-bad .spb-health-title {
+	color: #b32d2e;
+}
+.spb-health-list {
+	list-style: none;
+	margin: 0 0 8px;
+	padding: 0;
+}
+.spb-health-list li {
+	margin: 5px 0;
+	line-height: 1.45;
+}
+.spb-health-icon {
+	display: inline-block;
+	width: 1.2em;
+	font-weight: 700;
+}
+.spb-c-bad {
+	color: #b32d2e;
+}
+.spb-c-warn {
+	color: #8a6d1d;
+}
+.spb-c-good {
+	color: #00752c;
+}
+.spb-health-preview {
+	background: #f6f7f7;
+	border-radius: 4px;
+	padding: 8px 10px;
+	margin: 0 0 8px;
+	font-size: 14px;
+}
+.spb-health-saving {
+	color: #00752c;
+	font-size: 13px;
+}
+.spb-health-actions {
+	margin: 0;
+	display: flex;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.spb-price-display {
+	display: inline-block;
+	margin-right: 8px;
+	font-weight: 700;
+}
+.spb-price-missing {
+	color: #b32d2e;
+	font-weight: 700;
+}
+.spb-presets {
+	display: inline-block;
+	margin-left: 8px;
+}
+.spb-presets .button {
+	margin-right: 4px;
+}
+
+.spb-bundle-totals th {
+	font-weight: 700;
+}
+.spb-stock-out,
+.spb-stock-bad {
+	color: #b32d2e;
+	font-weight: 600;
+}
+.spb-stock-low {
+	color: #8a6d1d;
+	font-weight: 600;
+}
+.spb-stock-in {
+	color: #00752c;
+}
+.spb-health-busy {
+	opacity: 0.6;
+}
+@keyframes spb-flash {
+	0% {
+		background: #fff5c2;
+	}
+	100% {
+		background: #fff;
+	}
+}
+.spb-health.spb-flash {
+	animation: spb-flash 1.2s ease-out 2;
+}
+#spb_bundle_data .spb-bundle-items-table td {
+	vertical-align: middle;
+}
+
+/* v1.2.0: type hint when the product is not a Product Bundle yet. */
+.spb-type-hint {
+	background: #f6f7f7;
+	border: 1px dashed #dcdcde;
+	border-radius: 6px;
+	padding: 12px 14px;
+	margin: 0;
+}
+
+/* v1.2.0: structure + quantity fields. */
+.spb-mix-fields input[type="number"] {
+	width: 90px;
+	margin-right: 6px;
+}
+.spb-mix-fields .spb-max-label {
+	margin-left: 14px;
+}
+#spb_bundle_data .form-field .checkbox-label {
+	margin-left: 4px;
+}
+#spb_bundle_coupon_exclude {
+	margin-right: 4px;
+}
+
+/* Optional column: visible for fixed bundles, hidden for mix and match
+   (the table carries spb-structure-fixed / spb-structure-mix). */
+.spb-bundle-items-table.spb-structure-mix .spb-optional-col {
+	display: none;
+}
