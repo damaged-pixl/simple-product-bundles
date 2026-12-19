@@ -1,0 +1,5 @@
+# distributable zips are built, not committed
+*.zip
+# OS noise
+.DS_Store
+Thumbs.db
