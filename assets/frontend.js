@@ -30,6 +30,27 @@
 	 * Helpers
 	 * ------------------------------------------------------------------ */
 
+	/**
+	 * WooCommerce's get_woocommerce_currency_symbol() hands out HTML entities
+	 * (&pound;, &#36;, &euro;). PHP decodes it in the config, and this
+	 * decodes again so both sides can only ever show a real currency
+	 * character - written via textContent/innerHTML an entity would surface
+	 * to the customer as the literal text "&pound;".
+	 */
+	function decodeEntities(text) {
+		if (!text || text.indexOf('&') === -1) {
+			return text;
+		}
+		// A textarea is RCDATA: markup stays literal, entities decode.
+		var area = document.createElement('textarea');
+		area.innerHTML = text;
+		return area.value;
+	}
+
+	var currencySymbol = decodeEntities((cfg.currency && cfg.currency.symbol) || '');
+	var thousandSep = decodeEntities((cfg.currency && cfg.currency.thousand) || ',');
+	var decimalSep = decodeEntities((cfg.currency && cfg.currency.decimal) || '.');
+
 	function money(value) {
 		if (value === null || typeof value === 'undefined' || isNaN(value)) {
 			return '';
@@ -39,10 +60,9 @@
 		var negative = value < 0;
 		var fixed = Math.abs(value).toFixed(decimals);
 		var parts = fixed.split('.');
-		var thousand = cur.thousand || ',';
-		parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, thousand);
-		var num = parts.join(cur.decimal || '.');
-		var symbol = cur.symbol || '';
+		parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, thousandSep);
+		var num = parts.join(decimalSep);
+		var symbol = currencySymbol;
 		var pos = cur.position || 'left';
 		var sign = negative ? '-' : '';
 		if (pos === 'right') {

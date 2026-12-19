@@ -166,7 +166,12 @@ function spb_bundle_init() {
 		add_action( 'admin_notices', 'spb_bundle_wc_missing_notice' );
 		return;
 	}
-	spb_maybe_migrate_product_types();
+	// The product_type taxonomy is registered by WooCommerce on init
+	// (priority 10). Migrating here, at plugins_loaded, would make
+	// wp_set_object_terms() fail silently because the taxonomy does not
+	// exist yet - so schedule it for init 20 instead, still behind the
+	// kill-switch and WooCommerce guards above.
+	add_action( 'init', 'spb_maybe_migrate_product_types', 20 );
 	spb_bundle_hooks();
 }
 
@@ -186,12 +191,23 @@ function spb_bundle_wc_missing_notice() {
  * term is not product_bundle. Idempotent, gated by an option stamped with the
  * plugin version, and re-run automatically after a plugin upgrade.
  *
+ * Runs on init (priority 20) - after WooCommerce registers the product_type
+ * taxonomy at init 10 - because wp_set_object_terms() silently returns false
+ * for an unregistered taxonomy. The version stamp is written only after every
+ * flagged product verifiably carries the product_bundle slug, so a failed run
+ * retries on the next load instead of marking itself done forever.
+ *
  * The flag meta itself is never touched, so the storefront keeps working even
  * if this migration has not run yet (spb_is_bundle accepts simple+flag).
  */
 function spb_maybe_migrate_product_types() {
 	$done = get_option( 'spb_bundle_type_migrated' );
 	if ( is_string( $done ) && SPB_VERSION === $done ) {
+		return;
+	}
+
+	// Belt and braces: never attempt (or stamp) a run without the taxonomy.
+	if ( ! taxonomy_exists( 'product_type' ) ) {
 		return;
 	}
 
@@ -208,17 +224,30 @@ function spb_maybe_migrate_product_types() {
 		)
 	);
 
+	$all_ok = true;
 	foreach ( (array) $ids as $id ) {
 		$terms = wp_get_object_terms( $id, 'product_type', array( 'fields' => 'slugs' ) );
 		$slug  = ( ! is_wp_error( $terms ) && ! empty( $terms ) ) ? $terms[0] : 'simple';
-		if ( 'product_bundle' !== $slug ) {
-			// Replaces the single product_type term; WooCommerce reads it back
-			// through WC_Product_Factory::get_product_type().
-			wp_set_object_terms( $id, 'product_bundle', 'product_type' );
+		if ( 'product_bundle' === $slug ) {
+			continue;
+		}
+		// Replaces the single product_type term; WooCommerce reads it back
+		// through WC_Product_Factory::get_product_type().
+		wp_set_object_terms( $id, 'product_bundle', 'product_type' );
+
+		// Prove the set stuck: clear the object-term cache and re-read the
+		// slug rather than trusting the call's return value.
+		clean_object_term_cache( $id, 'product_type' );
+		$check = wp_get_object_terms( $id, 'product_type', array( 'fields' => 'slugs' ) );
+		if ( is_wp_error( $check ) || empty( $check ) || 'product_bundle' !== $check[0] ) {
+			$all_ok = false;
 		}
 	}
 
-	update_option( 'spb_bundle_type_migrated', SPB_VERSION, false );
+	// Stamp only a fully successful run - a failed set must retry next load.
+	if ( $all_ok ) {
+		update_option( 'spb_bundle_type_migrated', SPB_VERSION, false );
+	}
 }
 
 /* ==========================================================================
@@ -1066,6 +1095,19 @@ function spb_bundle_join_limited( $names, $limit = 3 ) {
  * ========================================================================== */
 
 /**
+ * Plain-text price for messages that are escaped again on display.
+ * wc_price() emits HTML entities (&pound;); esc_html() would turn those into
+ * &amp;pound; and the admin would read the literal entity, so decode back to
+ * a real currency character here.
+ *
+ * @param float $amount Price amount.
+ * @return string
+ */
+function spb_price_text( $amount ) {
+	return html_entity_decode( wp_strip_all_tags( wc_price( $amount ) ), ENT_QUOTES, 'UTF-8' );
+}
+
+/**
  * Build the admin health report for a bundle as it currently stands in the
  * edit form (so staff see problems BEFORE saving).
  *
@@ -1231,14 +1273,14 @@ function spb_bundle_health( $post_id, $items, $mode, $discount, $form_price = nu
 				$good[] = sprintf(
 					/* translators: 1: combined price 2: discount amount */
 					__( 'The products add up to %1$s, minus a %2$s bundle discount.', 'simple-product-bundles' ),
-					wp_strip_all_tags( wc_price( $sum ) ),
-					wp_strip_all_tags( wc_price( $discount ) )
+					spb_price_text( $sum ),
+					spb_price_text( $discount )
 				);
 			} else {
 				$good[] = sprintf(
 					/* translators: 1: combined price 2: discount percent */
 					__( 'The products add up to %1$s, minus a %2$s%% bundle discount.', 'simple-product-bundles' ),
-					wp_strip_all_tags( wc_price( $sum ) ),
+					spb_price_text( $sum ),
 					wc_format_localized_decimal( $discount )
 				);
 			}
@@ -1258,7 +1300,7 @@ function spb_bundle_health( $post_id, $items, $mode, $discount, $form_price = nu
 			$good[] = sprintf(
 				/* translators: %s: price */
 				__( 'Price set: %s', 'simple-product-bundles' ),
-				wp_strip_all_tags( wc_price( $regular ) )
+				spb_price_text( $regular )
 			);
 			$final = ( null !== $sale && $sale > 0 && $sale < $regular ) ? $sale : $regular;
 			$preview = array(
@@ -1661,7 +1703,11 @@ function spb_bundle_frontend_config( $product ) {
 		'fixedPrice'    => $fixed_price,
 		'hasOptional'   => $has_optional,
 		'currency'      => array(
-			'symbol'   => get_woocommerce_currency_symbol(),
+			// get_woocommerce_currency_symbol() returns an HTML entity
+			// (&pound; / &#36; / &euro;). The frontend prints these values as
+			// plain text, so decode to a real currency character here - see
+			// the money() guard in assets/frontend.js.
+			'symbol'   => html_entity_decode( get_woocommerce_currency_symbol(), ENT_QUOTES, 'UTF-8' ),
 			'position' => get_option( 'woocommerce_currency_pos' ),
 			'decimals' => wc_get_price_decimals(),
 			'decimal'  => wc_get_price_decimal_separator(),
@@ -2727,10 +2773,16 @@ function spb_bundle_save( $post_id, $post ) {
 	}
 
 	if ( 'product_bundle' !== $posted_type ) {
-		// Only convert away when the product currently IS a bundle - never
-		// wipe data from an untouched flagged simple product.
-		$stored_type = class_exists( 'WC_Product_Factory' ) ? WC_Product_Factory::get_product_type( $post_id ) : 'simple';
-		if ( 'product_bundle' === $stored_type ) {
+		// Which screen produced this POST?
+		if ( isset( $_POST['spb_bundle_flag'] ) ) {
+			// A pre-upgrade (v1.1.0) edit screen whose "Bundle product" box
+			// was ticked when it rendered: the operator was editing a bundle
+			// there. Fall through and save as a bundle - a stale form must
+			// never convert a bundle away.
+		} elseif ( isset( $_POST['spb_bundle_structure'] ) ) {
+			// A bundle panel (the structure field only renders for bundles)
+			// with the Product Type deliberately switched away - the old
+			// "untick the flag" conversion.
 			delete_post_meta( $post_id, '_spb_bundle' );
 			delete_post_meta( $post_id, '_spb_bundle_items' );
 			delete_post_meta( $post_id, '_spb_bundle_mode' );
@@ -2740,8 +2792,13 @@ function spb_bundle_save( $post_id, $post ) {
 			delete_post_meta( $post_id, '_spb_bundle_min_qty' );
 			delete_post_meta( $post_id, '_spb_bundle_max_qty' );
 			delete_post_meta( $post_id, '_spb_bundle_coupon_exclude' );
+			return;
+		} else {
+			// The panel rendered as a plain simple: either a genuine simple
+			// product or a page opened before the type migration took
+			// effect. Leave any bundle data untouched.
+			return;
 		}
-		return;
 	}
 
 	$mode = isset( $_POST['spb_bundle_mode'] ) ? sanitize_key( wp_unslash( $_POST['spb_bundle_mode'] ) ) : spb_bundle_setting( 'default_mode' );
