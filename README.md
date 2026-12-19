@@ -1,4 +1,4 @@
-# Product Bundles (by Bradley McLennan)
+# Product Bundles
 
 A free, self-contained alternative to the paid WooCommerce Product Bundles
 extension. GPL-2.0-or-later. Main file: `simple-product-bundles.php`, plus
