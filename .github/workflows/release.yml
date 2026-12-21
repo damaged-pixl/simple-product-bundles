@@ -1,0 +1,81 @@
+name: Build & release
+
+# Builds the WordPress plugin zip (everything under a simple-product-bundles/
+# root folder, the layout wp-admin expects) and publishes it to a GitHub
+# Release on a v* tag. workflow_dispatch just builds + uploads the artifact.
+#
+# The zip is a build product, never committed (see .gitignore).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Lint & zip
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: PHP syntax check
+        run: |
+          set -e
+          # php -l fails the build on a parse error - a broken plugin zip
+          # must never reach a release.
+          for f in $(find . -name '*.php' -not -path './.git/*'); do
+            echo "php -l $f"
+            php -l "$f"
+          done
+
+      - name: Build zip
+        run: |
+          set -e
+          stage="$(mktemp -d)"
+          mkdir "$stage/simple-product-bundles"
+          # Copy the plugin tree, minus VCS/CI/distribution noise.
+          git ls-files -z | while IFS= read -r -d '' f; do
+            case "$f" in
+              .github/*|*.zip) continue ;;
+            esac
+            mkdir -p "$stage/simple-product-bundles/$(dirname "$f")"
+            cp "$f" "$stage/simple-product-bundles/$f"
+          done
+          cd "$stage"
+          zip -r "$GITHUB_WORKSPACE/simple-product-bundles.zip" simple-product-bundles \
+            -x '*.DS_Store' -x '*Thumbs.db'
+          cd "$GITHUB_WORKSPACE"
+          echo "Zip contents:"
+          unzip -l simple-product-bundles.zip
+          # The main plugin file must sit directly under the root folder or
+          # WordPress will not recognise the plugin.
+          unzip -l simple-product-bundles.zip | grep -q \
+            'simple-product-bundles/simple-product-bundles.php' \
+            || { echo "::error::Main plugin file missing from zip root."; exit 1; }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simple-product-bundles
+          path: simple-product-bundles.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: simple-product-bundles
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la
+          gh release create "${GITHUB_REF_NAME}" simple-product-bundles.zip \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes

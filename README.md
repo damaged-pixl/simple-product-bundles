@@ -17,6 +17,9 @@ WooCommerce (classic or block checkout) and PHP 8.0+.
 
 ## Installation
 
+**Download:** grab `simple-product-bundles.zip` from the
+[latest release](../../releases/latest) — CI builds it from the tagged source.
+
 Upload the zip in **wp-admin → Plugins → Add New → Upload Plugin**, or copy the
 `simple-product-bundles/` folder into `wp-content/plugins/` and activate.
 
