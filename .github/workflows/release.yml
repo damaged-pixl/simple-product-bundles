@@ -76,6 +76,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -la
-          gh release create "${GITHUB_REF_NAME}" simple-product-bundles.zip \
+          gh release create "${GITHUB_REF_NAME}" -R "${GITHUB_REPOSITORY}" simple-product-bundles.zip \
             --title "${GITHUB_REF_NAME}" \
             --generate-notes
