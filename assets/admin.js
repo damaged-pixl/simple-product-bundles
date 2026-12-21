@@ -14,11 +14,10 @@
 	if (!$('#spb_bundle_data').length) {
 		return;
 	}
-	// The Bundle panel only renders its configuration for products of the
-	// Product Bundle type; anything else shows a type hint and needs no JS.
-	if (!$('#spb_bundle_structure').length) {
-		return;
-	}
+	// The Bundle panel renders its builder for every product (v1.2.1) so that
+	// choosing "Product Bundle" shows it without a save first. Everything
+	// below is therefore wired on every product screen; refresh() stays inert
+	// until the Product Type is actually Product Bundle.
 
 	var seq = 0;
 	var timer = null;
@@ -134,6 +133,13 @@
 	}
 
 	function refresh() {
+		// Only a real bundle is priced and checked. Without this guard the
+		// delegated price/qty handlers below would call the health endpoint
+		// on every ordinary product edit screen, now that the builder always
+		// renders.
+		if ($('#product-type').val() !== 'product_bundle') {
+			return;
+		}
 		if (timer) {
 			clearTimeout(timer);
 		}
@@ -226,6 +232,23 @@
 		$box.removeClass('spb-flash');
 		void $box[0].offsetWidth;
 		$box.addClass('spb-flash');
+	});
+
+	// Choosing "Product Bundle" opens the builder straight away - no save in
+	// between. WooCommerce fires this event at the END of its own type-change
+	// handler, i.e. after it has revealed the Bundle tab and clicked the first
+	// visible tab, so clicking the Bundle tab here is what the operator ends
+	// up looking at.
+	$(document.body).on('woocommerce-product-type-change', function (e, type) {
+		if (type !== 'product_bundle') {
+			return;
+		}
+		toggleRows();
+		var $li = $('ul.wc-tabs li.show_if_product_bundle');
+		if ($li.length && $li.is(':visible')) {
+			$li.find('a').trigger('click');
+		}
+		refresh();
 	});
 
 	toggleRows();

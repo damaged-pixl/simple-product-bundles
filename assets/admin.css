@@ -131,15 +131,6 @@
 	vertical-align: middle;
 }
 
-/* v1.2.0: type hint when the product is not a Product Bundle yet. */
-.spb-type-hint {
-	background: #f6f7f7;
-	border: 1px dashed #dcdcde;
-	border-radius: 6px;
-	padding: 12px 14px;
-	margin: 0;
-}
-
 /* v1.2.0: structure + quantity fields. */
 .spb-mix-fields input[type="number"] {
 	width: 90px;

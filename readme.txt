@@ -4,7 +4,7 @@ Tags: woocommerce, bundles, product bundles, product bundles discount, cross-sel
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 8.0
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -59,6 +59,10 @@ Fixed-price bundles behave as normal products. Automatic-price bundles become no
 No. Every hook returns early for products that are not bundles, the bundle status is evaluated once per request per bundle, and the storefront CSS/JS is only enqueued on bundle product pages.
 
 == Changelog ==
+
+= 1.2.1 =
+* No save needed to start building: the Bundle panel now renders its full builder for every product, and choosing Product Bundle in the Product Type dropdown opens the Bundle tab straight away.
+* The direction of a save is recorded by a hidden field the panel renders for real bundles, so a routine edit of any other product can never delete bundle data.
 
 = 1.2.0 =
 * Dedicated Product Bundle product type with automatic migration of previously flagged products.

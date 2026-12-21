@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Product Bundles
  * Description:       Sell existing products together as one bundle: dedicated Product Bundle type, fixed / optional / mix-and-match contents, variable-product components with inline choices, fixed or calculated pricing (percentage or amount off), contents availability enforced at every step, contents stock reduced on order, coupon exclusion. Free, self-contained alternative to the paid WooCommerce Product Bundles extension.
- * Version:           1.2.0
+ * Version:           1.2.1
  * Author:            Bradley McLennan
  * Author URI:        mailto:hello@bmclennan.com
  * License:           GPL-2.0-or-later
@@ -53,11 +53,23 @@
  *   - a per-bundle "exclude from coupon discounts" toggle;
  *   - HPOS (custom_order_tables) compatibility declared;
  *   - admin JS/CSS moved to versioned assets/ files.
+ *
+ * v1.2.1 - the bundle builder no longer needs a save first:
+ *   - the Bundle panel renders its full builder for EVERY product instead of
+ *     a "save the product first" hint, so choosing "Product Bundle" in the
+ *     Product Type dropdown shows the contents table immediately;
+ *   - admin JS opens the Bundle tab as soon as the type becomes
+ *     product_bundle (WooCommerce triggers woocommerce-product-type-change);
+ *   - the save direction is now recorded by a hidden spb_was_bundle field the
+ *     panel renders for real bundles, so a routine edit of any other product
+ *     can never delete bundle data (previously the presence of the structure
+ *     field in POST did that job, which only worked because the builder was
+ *     hidden from non-bundles).
  */
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'SPB_VERSION', '1.2.0' );
+define( 'SPB_VERSION', '1.2.1' );
 define( 'SPB_PLUGIN_FILE', __FILE__ );
 define( 'SPB_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
@@ -2544,22 +2556,37 @@ function spb_bundle_render_panel() {
 	$product        = $post_id ? wc_get_product( $post_id ) : false;
 	$is_bundle_type = ( $product && 'product_bundle' === $product->get_type() );
 
-	$mode           = $is_bundle_type ? spb_bundle_mode( $post_id ) : spb_bundle_setting( 'default_mode' );
-	$discount       = $is_bundle_type ? spb_bundle_discount( $post_id ) : (float) spb_bundle_setting( 'default_discount' );
-	$discount_type  = $is_bundle_type ? spb_bundle_discount_type( $post_id ) : spb_bundle_setting( 'default_discount_type' );
-	$structure      = $is_bundle_type ? spb_bundle_structure( $post_id ) : 'fixed';
-	$min            = $is_bundle_type ? spb_bundle_min_qty( $post_id ) : 2;
-	$max            = $is_bundle_type ? spb_bundle_max_qty( $post_id ) : 0;
-	$coupon_exclude = $is_bundle_type ? spb_bundle_coupon_excluded( $post_id ) : false;
-	$items          = $is_bundle_type ? spb_bundle_items( $post_id ) : array();
+	/*
+	 * The panel renders in FULL for every product, not only for bundles
+	 * (v1.2.1): choosing "Product Bundle" in the Product Type dropdown has to
+	 * show the builder straight away, with no save in between. Stored values
+	 * always win - the shop defaults only seed a product that has never been
+	 * a bundle - so a flagged-but-un-migrated product still shows what is
+	 * stored and can never be overwritten with blanks.
+	 */
+	$has_stored = $is_bundle_type || 'yes' === get_post_meta( $post_id, '_spb_bundle', true );
 
-	$health       = null;
-	$lines_by_id  = array();
-	if ( $is_bundle_type ) {
-		$health = spb_bundle_health( $post_id, $items, $mode, $discount, null, $structure, $min, $max, $discount_type );
-		foreach ( $health['items'] as $line ) {
-			$lines_by_id[ $line['id'] ] = $line;
-		}
+	$def_mode = spb_bundle_setting( 'default_mode' );
+	$def_mode = in_array( $def_mode, array( 'fixed', 'auto' ), true ) ? $def_mode : 'fixed';
+	$def_type = spb_bundle_setting( 'default_discount_type' );
+	$def_type = in_array( $def_type, array( 'percent', 'amount' ), true ) ? $def_type : 'percent';
+
+	$mode           = $has_stored ? spb_bundle_mode( $post_id ) : $def_mode;
+	$discount       = $has_stored ? spb_bundle_discount( $post_id ) : (float) spb_bundle_setting( 'default_discount' );
+	$discount_type  = $has_stored ? spb_bundle_discount_type( $post_id ) : $def_type;
+	$structure      = $has_stored ? spb_bundle_structure( $post_id ) : 'fixed';
+	$min            = $has_stored ? spb_bundle_min_qty( $post_id ) : 2;
+	$max            = $has_stored ? spb_bundle_max_qty( $post_id ) : 0;
+	$coupon_exclude = $has_stored ? spb_bundle_coupon_excluded( $post_id ) : false;
+	$items          = $has_stored ? spb_bundle_items( $post_id ) : array();
+
+	// Health is always computed: an empty bundle is a perfectly valid (if
+	// unsellable) one, so the box is already right the moment the type
+	// switches, with no save and no reload in between.
+	$health      = spb_bundle_health( $post_id, $items, $mode, $discount, null, $structure, $min, $max, $discount_type );
+	$lines_by_id = array();
+	foreach ( $health['items'] as $line ) {
+		$lines_by_id[ $line['id'] ] = $line;
 	}
 
 	$regular = '';
@@ -2586,13 +2613,9 @@ function spb_bundle_render_panel() {
 			</p></div>
 		<?php endif; ?>
 
-		<?php if ( ! $is_bundle_type ) : ?>
-			<div class="options_group">
-				<p class="description spb-type-hint">
-					<?php esc_html_e( 'This product is not a bundle yet. Choose "Product Bundle" in the Product Type dropdown at the top right of this box, then save the product - any bundle contents already stored are kept.', 'simple-product-bundles' ); ?>
-				</p>
-			</div>
-		<?php else : ?>
+		<?php if ( $is_bundle_type ) : ?>
+			<input type="hidden" name="spb_was_bundle" value="1" />
+		<?php endif; ?>
 
 			<div class="spb-steps">
 				<strong><?php esc_html_e( 'How to build a bundle:', 'simple-product-bundles' ); ?></strong>
@@ -2737,8 +2760,6 @@ function spb_bundle_render_panel() {
 
 				<script type="text/template" id="spb-bundle-row-tpl"><?php spb_bundle_render_row( '__IDX__', array( 'id' => 0, 'qty' => 1 ), $post_id, true, null, $structure ); ?></script>
 			</div>
-
-		<?php endif; ?>
 	</div>
 	<?php
 }
@@ -2779,10 +2800,13 @@ function spb_bundle_save( $post_id, $post ) {
 			// was ticked when it rendered: the operator was editing a bundle
 			// there. Fall through and save as a bundle - a stale form must
 			// never convert a bundle away.
-		} elseif ( isset( $_POST['spb_bundle_structure'] ) ) {
-			// A bundle panel (the structure field only renders for bundles)
-			// with the Product Type deliberately switched away - the old
-			// "untick the flag" conversion.
+		} elseif ( isset( $_POST['spb_was_bundle'] ) ) {
+			// The panel rendered as a bundle (it carries spb_was_bundle only
+			// for real bundles) and the Product Type was deliberately switched
+			// away - the old "untick the flag" conversion. Since v1.2.1 the
+			// builder renders for every product, so this hidden field - not
+			// the presence of the structure field - is what says the screen
+			// started out as a bundle.
 			delete_post_meta( $post_id, '_spb_bundle' );
 			delete_post_meta( $post_id, '_spb_bundle_items' );
 			delete_post_meta( $post_id, '_spb_bundle_mode' );
@@ -2794,9 +2818,10 @@ function spb_bundle_save( $post_id, $post ) {
 			delete_post_meta( $post_id, '_spb_bundle_coupon_exclude' );
 			return;
 		} else {
-			// The panel rendered as a plain simple: either a genuine simple
-			// product or a page opened before the type migration took
-			// effect. Leave any bundle data untouched.
+			// The screen rendered as something that is not a bundle: a genuine
+			// simple/variable product, or a page opened before the type
+			// migration took effect. Leave any bundle data untouched, so a
+			// routine edit can never wipe a bundle.
 			return;
 		}
 	}
